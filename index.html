@@ -41,6 +41,7 @@ a{color:var(--blue)}
   <p>서울 25개 구 · KB국민카드 가맹점 조회 기준 <span id="tot"></span>곳 · <span id="upd">불러오는 중…</span> 기준 · 위치는 동 단위 · 매주 월요일 자동 갱신</p>
   <div class="ctl">
     <input id="q" type="search" placeholder="가맹점 이름으로 확인 (예: 깐부치킨)" autocomplete="off">
+    <a class="btn ghost" href="#kbsearch" style="display:inline-flex;align-items:center;text-decoration:none">KB 실시간 조회</a>
     <button id="gps" class="btn" type="button">내 위치로 찾기</button>
     <select id="rad" aria-label="반경">
       <option value="1000">반경 1km</option>
@@ -104,6 +105,21 @@ details summary{cursor:pointer;font-weight:700;color:var(--ink)}
     </details>
   </section>
 </main>
+<style>
+.kb{padding:24px max(4vw,14px) 48px;border-top:1px solid var(--line);background:var(--card)}
+.kb h2{margin:0 0 6px;font-size:22px;line-height:1.2}
+.kb p{margin:0 0 12px;color:var(--mute);font-size:14px}
+.kb .bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px}
+.kb a.btn{display:inline-flex;align-items:center;text-decoration:none;color:#fff}
+.kb .frame{max-width:560px;margin:0 auto;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.kb iframe{display:block;width:100%;height:min(88vh,880px);border:0}
+</style>
+<section class="kb" id="kbsearch" aria-labelledby="kbh">
+  <h2 id="kbh">KB국민카드 가맹점 조회 (실시간)</h2>
+  <p>지도 목록에 없는 곳은 여기서 바로 확인하세요. 시/도·시/군/구를 고르고 가맹점명(2자 이상)을 넣으면 KB가 지점별 업종을 보여줍니다. 업종이 ‘일반주점·단란주점·유흥주점’이면 법인카드 사용을 피하세요.</p>
+  <div class="bar"><a class="btn" href="https://m.kbcard.com/BON/DVIEW/MBAM0002" target="_blank" rel="noopener">새 창에서 열기</a><span style="font-size:13px;color:var(--mute)">아래 화면이 비어 보이면 새 창에서 여세요. 이 영역은 KB국민카드 사이트를 그대로 보여주는 것이며 조회 결과는 KB가 제공합니다.</span></div>
+  <div class="frame"><iframe src="https://m.kbcard.com/BON/DVIEW/MBAM0002" title="KB국민카드 가맹점 조회" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
+</section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 (async()=>{
@@ -204,7 +220,7 @@ function render(){
     let hit=bars.filter(b=>b.nm.replace(/\s+/g,'').toLowerCase().includes(q)||(b.gu+b.dn).includes(q));
     if(me)hit=hit.map(b=>({b,d:hav(me,groups[b.k].ll)})).sort((a,c)=>a.d-c.d).map(x=>x.b);else hit=sortItems(hit);
     n=hit.length;tx=`곳 · ‘${esc(raw)}’ 검색${me?' · 가까운 순':''}`;
-    h=hit.length?hit.slice(0,MAXN).map(item).join('')+(hit.length>MAXN?`<div class="empty">${hit.length-MAXN}곳 더 있어요. 검색어를 더 구체적으로 넣어주세요.</div>`:''):`<div class="ok">이 목록에서는 ‘${esc(raw)}’이(가) 주점으로 분류된 곳이 없어요.</div><div class="empty">목록은 키워드로 찾은 결과라 빠진 곳이 있을 수 있어요. 방문 전 KB 가맹점 조회에서 지점별 업종을 한 번 더 확인하세요.</div>`;
+    h=hit.length?hit.slice(0,MAXN).map(item).join('')+(hit.length>MAXN?`<div class="empty">${hit.length-MAXN}곳 더 있어요. 검색어를 더 구체적으로 넣어주세요.</div>`:''):`<div class="ok">이 목록에서는 ‘${esc(raw)}’이(가) 주점으로 분류된 곳이 없어요.</div><div class="empty">목록은 키워드로 찾은 결과라 빠진 곳이 있을 수 있어요. 방문 전 <a href=\"#kbsearch\">아래 KB 실시간 조회</a>에서 지점별 업종을 한 번 더 확인하세요.</div>`;
   }else if(mode==='dong'&&sel){
     const sp=SP[sel];n=sp.gs.reduce((a,g)=>a+g.items.length,0);tx=`곳 · ${esc(sp.gs[0].gu)} ${esc(sp.gs.map(g=>g.dn).join(', '))}`;
     h=sp.gs.map(g=>grpH(g,me?'중심까지 '+fmtD(hav(me,g.ll)):'')+sortItems(g.items).map(item).join('')).join('')+back;
