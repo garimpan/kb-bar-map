@@ -76,6 +76,9 @@ a{color:var(--blue)}
 .sum span{color:var(--mute);font-size:14px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:4px 0 12px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.legend label{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px 0 6px;border:1px solid var(--line);border-radius:99px;cursor:pointer;user-select:none}
+.legend input{width:18px;height:18px;margin:0;accent-color:var(--blue)}
+.legend label:has(input:not(:checked)){opacity:.5}
 .grp{margin:14px 0 4px;font-size:14px;font-weight:700;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding-bottom:4px}
 .grp small{color:var(--mute);font-weight:600;white-space:nowrap}
 .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -94,7 +97,11 @@ details summary{cursor:pointer;font-weight:700;color:var(--ink)}
 </style>
   <section id="side" aria-live="polite">
     <div class="sum"><b id="n"></b><span id="sumtx">곳 · 전체 목록</span></div>
-    <div class="legend"><span><i style="background:var(--red)"></i>일반주점만 있는 동</span><span><i style="background:var(--deep)"></i>단란·유흥주점 포함</span><span><i style="background:var(--blue)"></i>기준 위치</span></div>
+    <div class="legend" role="group" aria-label="지도 표시 항목">
+      <label><input type="checkbox" id="cg"><i style="background:var(--red)"></i>일반주점</label>
+      <label><input type="checkbox" id="cd"><i style="background:var(--deep)"></i>단란·유흥주점</label>
+      <label><input type="checkbox" id="cm"><i style="background:var(--blue)"></i>기준 위치</label>
+    </div>
     <div id="list"></div>
     <details>
       <summary>꼭 알아둘 점</summary>
@@ -131,15 +138,21 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const deepT=t=>t!=='일반주점';
 const APPROX=new Set(DATA.approx);
-const bars=DATA.bars.map(r=>({gu:r[0],dn:r[1]||'(동 정보 없음)',nm:r[2],no:r[3],t:r[4],k:r[0]+'|'+(r[1]||'')}));
-const groups={};
-for(const b of bars){(groups[b.k]=groups[b.k]||{k:b.k,gu:b.gu,dn:b.dn,ll:DATA.cent[b.k],ap:APPROX.has(b.k),items:[]}).items.push(b)}
-const G=Object.values(groups);
-const GU={};for(const b of bars){(GU[b.gu]=GU[b.gu]||{gu:b.gu,ll:DATA.gucent[b.gu],items:[]}).items.push(b)}
-const GL=Object.values(GU).sort((a,b)=>b.items.length-a.items.length);
+const ALL=DATA.bars.map(r=>({gu:r[0],dn:r[1]||'(동 정보 없음)',nm:r[2],no:r[3],t:r[4],k:r[0]+'|'+(r[1]||'')}));
+let show={g:true,d:true,me:true};try{const v=JSON.parse(localStorage.getItem('barmap.show')||'null');if(v)show={...show,...v}}catch(e){}
+let bars=[],groups={},G=[],GU={},GL=[],SP={};
+function regroup(){
+  bars=ALL.filter(b=>deepT(b.t)?show.d:show.g);
+  groups={};for(const b of bars){(groups[b.k]=groups[b.k]||{k:b.k,gu:b.gu,dn:b.dn,ll:DATA.cent[b.k],ap:APPROX.has(b.k),items:[]}).items.push(b)}
+  G=Object.values(groups);
+  GU={};for(const b of bars){(GU[b.gu]=GU[b.gu]||{gu:b.gu,ll:DATA.gucent[b.gu],items:[]}).items.push(b)}
+  GL=Object.values(GU).sort((a,b)=>b.items.length-a.items.length);
+  SP={};for(const g of G){const id=g.ll.join(',');(SP[id]=SP[id]||{id,ll:g.ll,gs:[]}).gs.push(g)}
+}
+regroup();
 const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dL=(b[0]-a[0])*r,dG=(b[1]-a[1])*r,x=Math.sin(dL/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dG/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
 const fmtD=m=>m<1000?Math.round(m/10)*10+'m':(m/1000).toFixed(1)+'km';
-$('#tot').textContent=bars.length.toLocaleString();
+$('#tot').textContent=ALL.length.toLocaleString();
 
 let rad=2000;try{const s=localStorage.getItem('barmap.rad');if(s){rad=+s;$('#rad').value=s}}catch(e){}
 
@@ -151,28 +164,31 @@ for(const p of DATA.gpolys)L.geoJSON({type:'Feature',geometry:{type:p.t,coordina
 
 const bubble=(n,dp,extra)=>{const sz=Math.round(20+Math.sqrt(n)*5);return L.divIcon({className:'',html:`<div class="cnt${dp?' deep':''}${extra||''}" style="width:${sz}px;height:${sz}px">${n}</div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]})};
 const label=(t,sz)=>L.divIcon({className:'',html:`<div class="dlab">${esc(t)}</div>`,iconSize:[80,14],iconAnchor:[40,-sz/2-2]});
-const dongL=L.layerGroup(),guL=L.layerGroup();const mk={};
-const SP={};for(const g of G){const id=g.ll.join(',');(SP[id]=SP[id]||{id,ll:g.ll,gs:[]}).gs.push(g)}
-for(const sp of Object.values(SP)){
-  const items=sp.gs.flatMap(g=>g.items),n=items.length,sz=Math.round(20+Math.sqrt(n)*5),dp=items.some(b=>deepT(b.t));
-  sp.gs.sort((a,b)=>b.items.length-a.items.length);
-  const nm=sp.gs[0].dn+(sp.gs.length>1?` 외 ${sp.gs.length-1}`:'');
-  const m=L.marker(sp.ll,{icon:bubble(n,dp),title:`${sp.gs[0].gu} ${nm} ${n}곳`}).addTo(dongL);
-  m.on('click',ev=>{L.DomEvent.stopPropagation(ev);showSpot(sp.id)});
-  L.marker(sp.ll,{icon:label(nm,sz),interactive:false}).addTo(dongL);mk[sp.id]=m;
+const dongL=L.layerGroup(),guL=L.layerGroup();let mk={};
+function draw(){
+  dongL.clearLayers();guL.clearLayers();mk={};
+  for(const sp of Object.values(SP)){
+    const items=sp.gs.flatMap(g=>g.items),n=items.length,sz=Math.round(20+Math.sqrt(n)*5),dp=items.some(b=>deepT(b.t));
+    sp.gs.sort((a,b)=>b.items.length-a.items.length);
+    const nm=sp.gs[0].dn+(sp.gs.length>1?` 외 ${sp.gs.length-1}`:'');
+    const m=L.marker(sp.ll,{icon:bubble(n,dp),title:`${sp.gs[0].gu} ${nm} ${n}곳`}).addTo(dongL);
+    m.on('click',ev=>{L.DomEvent.stopPropagation(ev);showSpot(sp.id)});
+    L.marker(sp.ll,{icon:label(nm,sz),interactive:false}).addTo(dongL);mk[sp.id]=m;
+  }
+  for(const g of GL){
+    const n=g.items.length,sz=Math.round(24+Math.sqrt(n)*1.8);
+    const ic=L.divIcon({className:'',html:`<div class="cnt${g.items.some(b=>deepT(b.t))?' deep':''}" style="width:${sz}px;height:${sz}px">${n}</div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]});
+    const m=L.marker(g.ll,{icon:ic,title:`${g.gu} ${n}곳`}).addTo(guL);
+    m.on('click',ev=>{L.DomEvent.stopPropagation(ev);showGu(g.gu);map.setView(g.ll,14)});
+    L.marker(g.ll,{icon:label(g.gu,sz),interactive:false}).addTo(guL);
+  }
 }
-for(const g of GL){
-  const n=g.items.length,sz=Math.round(24+Math.sqrt(n)*1.8);
-  const ic=L.divIcon({className:'',html:`<div class="cnt${g.items.some(b=>deepT(b.t))?' deep':''}" style="width:${sz}px;height:${sz}px">${n}</div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]});
-  const m=L.marker(g.ll,{icon:ic,title:`${g.gu} ${n}곳`}).addTo(guL);
-  m.on('click',ev=>{L.DomEvent.stopPropagation(ev);showGu(g.gu);map.setView(g.ll,14)});
-  L.marker(g.ll,{icon:label(g.gu,sz),interactive:false}).addTo(guL);
-}
+draw();
 const zl=()=>{const z=map.getZoom(),el=$('#map');
   if(z>=13){map.removeLayer(guL);dongL.addTo(map);dongLines.addTo(map)}else{map.removeLayer(dongL);map.removeLayer(dongLines);guL.addTo(map)}
   el.classList.toggle('zs',z<12);el.classList.toggle('zm',z===13);paintSel()};
 map.on('zoomend',zl);zl();
-map.fitBounds(L.featureGroup(GL.map(g=>L.marker(g.ll))).getBounds().pad(.12));
+map.fitBounds(L.featureGroup(Object.values(DATA.gucent).map(ll=>L.marker(ll))).getBounds().pad(.12));
 
 let me=null,meM=null,meC=null,mode='all',sel=null,selGu=null;
 const setMsg=(t,w)=>{const e=$('#msg');e.textContent=t;e.className='msg'+(w?' warn':'')};
@@ -181,7 +197,7 @@ function setMe(ll,src){
   if(meM){meM.setLatLng(ll);meC.setLatLng(ll).setRadius(Math.min(rad,20000))}
   else{meM=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#0a5cff',fillOpacity:1}).addTo(map);
        meC=L.circle(ll,{radius:Math.min(rad,20000),color:'#0a5cff',weight:1.5,fillOpacity:.06,interactive:false}).addTo(map)}
-  meC.setStyle({opacity:rad>20000?0:1,fillOpacity:rad>20000?0:.06});
+  meC.setStyle({opacity:rad>20000?0:1,fillOpacity:rad>20000?0:.06});applyMe();
   if(rad<=20000)map.fitBounds(meC.getBounds().pad(.05));
   if(src==='tap')setMsg('지도에서 고른 지점 기준으로 가까운 동부터 보여드려요.');
   render();
@@ -226,20 +242,30 @@ function render(){
     h=sp.gs.map(g=>grpH(g,me?'중심까지 '+fmtD(hav(me,g.ll)):'')+sortItems(g.items).map(item).join('')).join('')+back;
   }else if(mode==='gu'&&selGu){
     const gs=G.filter(g=>g.gu===selGu).sort((a,b)=>b.items.length-a.items.length);
-    n=GU[selGu].items.length;tx=`곳 · ${esc(selGu)} (동별)`;
+    n=(GU[selGu]?.items.length)||0;tx=`곳 · ${esc(selGu)} (동별)`;
     h=gs.map(g=>grpH(g)+sortItems(g.items).map(item).join('')).join('')+back;
   }else if(mode==='near'&&me){
     const near=G.map(g=>({g,d:hav(me,g.ll)})).filter(x=>x.d<=rad).sort((a,b)=>a.d-b.d);
     n=near.reduce((s,x)=>s+x.g.items.length,0);tx=`곳 · ${rad>20000?'전체':'반경 '+fmtD(rad)} 안의 동 ${near.length}곳`;
     let c=0;h=near.length?near.map(x=>{if(c>MAXN)return '';c+=x.g.items.length;return grpH(x.g,'중심까지 '+fmtD(x.d))+sortItems(x.g.items).map(item).join('')}).join('')+(c>MAXN?'<div class="empty">가까운 순으로 일부만 보여드렸어요. 반경을 줄이면 전부 보여요.</div>':''):`<div class="ok">반경 ${fmtD(rad)} 안에 이 목록의 주점이 있는 동이 없어요.</div><div class="empty">반경을 넓히거나, 서울 밖이라면 이 목록 범위를 벗어난 지역이에요.</div>`;
+  }else if(!bars.length){
+    n=0;tx='곳 · 표시할 업종이 선택되지 않았어요';h='<div class="empty">위의 체크박스에서 일반주점이나 단란·유흥주점을 켜 주세요.</div>';
   }else{
-    n=bars.length;tx='곳 · 서울 전체 (구를 눌러 펼치기)';
+    n=bars.length;tx=`곳 · 서울 전체${show.g&&show.d?'':show.g?' (일반주점만)':' (단란·유흥주점만)'} (구를 눌러 펼치기)`;
     h=GL.map(g=>`<button class="gurow" type="button" data-gu="${esc(g.gu)}"><span>${esc(g.gu)}</span><small>${g.items.filter(b=>deepT(b.t)).length?`단란·유흥 ${g.items.filter(b=>deepT(b.t)).length} · `:''}${g.items.length}곳</small></button>`).join('');
   }
   $('#n').textContent=n.toLocaleString();$('#sumtx').innerHTML=tx;$('#list').innerHTML=h;
   const bk=$('#back');if(bk)bk.addEventListener('click',()=>{sel=null;selGu=null;mode=$('#q').value.trim()?'search':(me?'near':'all');render()});
   for(const r of document.querySelectorAll('.gurow'))r.addEventListener('click',()=>{const g=GU[r.dataset.gu];showGu(g.gu);map.setView(g.ll,14)});
 }
+function applyMe(){if(!meM)return;if(show.me){meM.addTo(map);meC.addTo(map)}else{map.removeLayer(meM);map.removeLayer(meC)}}
+const saveShow=()=>{try{localStorage.setItem('barmap.show',JSON.stringify(show))}catch(e){}};
+$('#cg').checked=show.g;$('#cd').checked=show.d;$('#cm').checked=show.me;
+for(const [id,key] of [['cg','g'],['cd','d']])$('#'+id).addEventListener('change',e=>{show[key]=e.target.checked;saveShow();regroup();draw();
+  if(mode==='dong'&&!SP[sel]){sel=null;mode=$('#q').value.trim()?'search':(me?'near':'all')}
+  if(mode==='gu'&&!GU[selGu]){selGu=null;mode=$('#q').value.trim()?'search':(me?'near':'all')}
+  zl();render()});
+$('#cm').addEventListener('change',e=>{show.me=e.target.checked;saveShow();applyMe()});
 render();
 })();
 </script>
