@@ -63,6 +63,10 @@ a{color:var(--blue)}
 .cnt.on{outline:3px solid var(--blue)}
 #map.zs .cnt{transform:scale(.75)}#map.zm .cnt{transform:scale(.8)}
 .cnt.ap{border-style:dashed}
+.cnt.hit{background:#e8590c}
+.cnt.hit.on{outline:3px solid var(--blue)}
+.hitbar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 6px;font-size:13px;color:var(--mute)}
+.hitbar i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#e8590c;margin-right:5px;vertical-align:-1px}
 .dlab{font-size:11px;color:light-dark(#3a414b,#c9d0da);white-space:nowrap;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg);font-weight:600}
 </style>
 <main class="main">
@@ -184,7 +188,10 @@ function draw(){
   }
 }
 draw();
+const hitL=L.layerGroup();let searching=false,lastQ='',hitSel=null;
 const zl=()=>{const z=map.getZoom(),el=$('#map');
+  el.classList.toggle('zs',z<12);el.classList.toggle('zm',z===13);
+  if(searching){map.removeLayer(guL);map.removeLayer(dongL);if(z>=13)dongLines.addTo(map);else map.removeLayer(dongLines);return}
   if(z>=13){map.removeLayer(guL);dongL.addTo(map);dongLines.addTo(map)}else{map.removeLayer(dongL);map.removeLayer(dongLines);guL.addTo(map)}
   el.classList.toggle('zs',z<12);el.classList.toggle('zm',z===13);paintSel()};
 map.on('zoomend',zl);zl();
@@ -221,6 +228,20 @@ $('#rad').addEventListener('change',e=>{rad=+e.target.value;try{localStorage.set
 $('#q').addEventListener('input',()=>{mode=$('#q').value.trim()?'search':(me?'near':'all');render()});
 function showSpot(id){sel=id;mode='dong';$('#q').value='';render();if(innerWidth<900)$('#side').scrollIntoView({behavior:'smooth'})}
 function showGu(gu){selGu=gu;mode='gu';$('#q').value='';render();if(innerWidth<900)$('#side').scrollIntoView({behavior:'smooth'})}
+function showHits(hit,q){
+  hitL.clearLayers();searching=true;map.removeLayer(guL);map.removeLayer(dongL);hitL.addTo(map);
+  const S={};for(const b of hit){const g=groups[b.k];const id=g.ll.join(',');(S[id]=S[id]||{id,ll:g.ll,gu:g.gu,dns:new Set(),items:[]}).items.push(b);S[id].dns.add(g.dn)}
+  for(const sp of Object.values(S)){
+    const n=sp.items.length,sz=Math.round(22+Math.sqrt(n)*5),dn=[...sp.dns],nm=dn[0]+(dn.length>1?` 외 ${dn.length-1}`:'');
+    const m=L.marker(sp.ll,{icon:L.divIcon({className:'',html:`<div class="cnt hit${sp.id===hitSel?' on':''}" style="width:${sz}px;height:${sz}px">${n}</div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]}),title:`${sp.gu} ${nm} ${n}곳`,zIndexOffset:1000}).addTo(hitL);
+    m.on('click',ev=>{L.DomEvent.stopPropagation(ev);hitSel=sp.id;render();if(innerWidth<900)$('#side').scrollIntoView({behavior:'smooth'})});
+    L.marker(sp.ll,{icon:label(nm,sz),interactive:false}).addTo(hitL);
+  }
+  if(q!==lastQ){lastQ=q;hitSel=null;const pts=Object.values(S).map(x=>x.ll);if(me&&show.me)pts.push(me);
+    if(pts.length===1)map.setView(pts[0],15);else if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.15),{maxZoom:15})}
+  zl();return S;
+}
+function clearHits(){if(!searching)return;searching=false;lastQ='';hitSel=null;hitL.clearLayers();map.removeLayer(hitL);zl()}
 function paintSel(){for(const k in mk){const el=mk[k].getElement();if(el)el.firstChild.classList.toggle('on',mode==='dong'&&k===sel)}}
 
 const links=b=>{const q=encodeURIComponent(`${b.nm} 서울 ${b.gu} ${b.dn}`);return `<a href="https://map.naver.com/p/search/${q}" target="_blank" rel="noopener">네이버지도</a><a href="https://map.kakao.com/?q=${q}" target="_blank" rel="noopener">카카오맵</a>`};
@@ -230,13 +251,16 @@ const sortItems=a=>a.slice().sort((x,y)=>deepT(y.t)-deepT(x.t)||x.nm.localeCompa
 const back='<p><button class="btn ghost" type="button" id="back">처음으로</button></p>';
 const MAXN=400;
 function render(){
-  let n=0,h='',tx='';paintSel();
+  let n=0,h='',tx='';if(mode!=='search')clearHits();paintSel();
   if(mode==='search'){
     const raw=$('#q').value.trim(),q=raw.replace(/\s+/g,'').toLowerCase();
     let hit=bars.filter(b=>b.nm.replace(/\s+/g,'').toLowerCase().includes(q)||(b.gu+b.dn).includes(q));
     if(me)hit=hit.map(b=>({b,d:hav(me,groups[b.k].ll)})).sort((a,c)=>a.d-c.d).map(x=>x.b);else hit=sortItems(hit);
-    n=hit.length;tx=`곳 · ‘${esc(raw)}’ 검색${me?' · 가까운 순':''}`;
-    h=hit.length?hit.slice(0,MAXN).map(item).join('')+(hit.length>MAXN?`<div class="empty">${hit.length-MAXN}곳 더 있어요. 검색어를 더 구체적으로 넣어주세요.</div>`:''):`<div class="ok">이 목록에서는 ‘${esc(raw)}’이(가) 주점으로 분류된 곳이 없어요.</div><div class="empty">목록은 키워드로 찾은 결과라 빠진 곳이 있을 수 있어요. 방문 전 <a href=\"#kbsearch\">아래 KB 실시간 조회</a>에서 지점별 업종을 한 번 더 확인하세요.</div>`;
+    const S=showHits(hit,q);
+    const list=hitSel&&S[hitSel]?hit.filter(b=>groups[b.k].ll.join(',')===hitSel):hit;
+    n=list.length;tx=`곳 · ‘${esc(raw)}’ 검색${hitSel&&S[hitSel]?' · 선택한 위치':''}${me?' · 가까운 순':''}`;
+    const bar=hit.length?`<div class="hitbar"><span><i></i>지도의 주황색 원 = 검색 결과 (${Object.keys(S).length}개 위치)</span>${hitSel&&S[hitSel]?'<button class="btn ghost" type="button" id="hitall" style="height:36px">검색 결과 전체 보기</button>':''}</div>`:'';
+    h=hit.length?bar+list.slice(0,MAXN).map(item).join('')+(list.length>MAXN?`<div class="empty">${list.length-MAXN}곳 더 있어요. 검색어를 더 구체적으로 넣어주세요.</div>`:''):`<div class="ok">이 목록에서는 ‘${esc(raw)}’이(가) 주점으로 분류된 곳이 없어요.</div><div class="empty">목록은 키워드로 찾은 결과라 빠진 곳이 있을 수 있어요. 방문 전 <a href=\"#kbsearch\">아래 KB 실시간 조회</a>에서 지점별 업종을 한 번 더 확인하세요.</div>`;
   }else if(mode==='dong'&&sel){
     const sp=SP[sel];n=sp.gs.reduce((a,g)=>a+g.items.length,0);tx=`곳 · ${esc(sp.gs[0].gu)} ${esc(sp.gs.map(g=>g.dn).join(', '))}`;
     h=sp.gs.map(g=>grpH(g,me?'중심까지 '+fmtD(hav(me,g.ll)):'')+sortItems(g.items).map(item).join('')).join('')+back;
@@ -255,6 +279,7 @@ function render(){
     h=GL.map(g=>`<button class="gurow" type="button" data-gu="${esc(g.gu)}"><span>${esc(g.gu)}</span><small>${g.items.filter(b=>deepT(b.t)).length?`단란·유흥 ${g.items.filter(b=>deepT(b.t)).length} · `:''}${g.items.length}곳</small></button>`).join('');
   }
   $('#n').textContent=n.toLocaleString();$('#sumtx').innerHTML=tx;$('#list').innerHTML=h;
+  const ha=$('#hitall');if(ha)ha.addEventListener('click',()=>{hitSel=null;render()});
   const bk=$('#back');if(bk)bk.addEventListener('click',()=>{sel=null;selGu=null;mode=$('#q').value.trim()?'search':(me?'near':'all');render()});
   for(const r of document.querySelectorAll('.gurow'))r.addEventListener('click',()=>{const g=GU[r.dataset.gu];showGu(g.gu);map.setView(g.ll,14)});
 }
