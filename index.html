@@ -55,7 +55,7 @@ a{color:var(--blue)}
 
 <style>
 .main{display:grid;grid-template-columns:minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
-#map{height:min(58vh,560px);background:light-dark(#eef1f4,#1b2027)}
+#map{height:min(52vh,520px);background:light-dark(#eef1f4,#1b2027)}
 @media(min-width:900px){.main{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}#map{height:calc(100vh - 170px);min-height:520px}#side{height:calc(100vh - 170px);min-height:520px;overflow:auto;border-left:1px solid var(--line)}}
 .leaflet-container{font:inherit;background:light-dark(#eef1f4,#1b2027)}
 .cnt{display:grid;place-items:center;border-radius:50%;background:var(--red);color:#fff;font-weight:800;font-size:13px;border:2px solid #fff;box-shadow:0 2px 6px #0005}
@@ -132,6 +132,8 @@ details summary{cursor:pointer;font-weight:700;color:var(--ink)}
   <div class="frame"><iframe src="https://m.kbcard.com/BON/DVIEW/MBAM0002" title="KB국민카드 가맹점 조회" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-gesture-handling@1.2.2/dist/leaflet-gesture-handling.min.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet-gesture-handling@1.2.2/dist/leaflet-gesture-handling.min.js"></script>
 <script>
 (async()=>{
 let DATA;
@@ -160,7 +162,8 @@ $('#tot').textContent=ALL.length.toLocaleString();
 
 let rad=2000;try{const s=localStorage.getItem('barmap.rad');if(s){rad=+s;$('#rad').value=s}}catch(e){}
 
-const map=L.map('map',{zoomControl:true,preferCanvas:true}).setView([37.55,126.99],11);
+const touchUI=matchMedia('(pointer:coarse)').matches;
+const map=L.map('map',{zoomControl:true,preferCanvas:true,gestureHandling:touchUI&&!!window.leafletGestureHandling,gestureHandlingOptions:{text:{touch:'지도를 움직이려면 두 손가락을 사용하세요',scroll:'Ctrl을 누른 채 스크롤하면 확대/축소돼요',scrollMac:'⌘을 누른 채 스크롤하면 확대/축소돼요'},duration:1200}}).setView([37.55,126.99],11);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const dongLines=L.layerGroup(),guLines=L.layerGroup().addTo(map);
 for(const p of DATA.polys)L.geoJSON({type:'Feature',geometry:{type:p.t,coordinates:p.c}},{style:{color:'#7b8794',weight:.8,fillOpacity:0},interactive:false}).addTo(dongLines);
