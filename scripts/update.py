@@ -18,21 +18,24 @@ def main():
     cj = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
     op.addheaders = [('User-Agent', UA)]
-    op.open(PAGE, timeout=30).read()
-    rows, fails = {}, 0
+    t0 = time.time(); op.open(PAGE, timeout=20).read(); print('page ok', round(time.time()-t0, 1), 's', flush=True)
+    rows, fails, n = {}, 0, 0
     for gu in GUS:
+        print(gu, 'rows', len(rows), 'fails', fails, round(time.time()-t0), 's', flush=True)
+        if n >= 6 and fails == n: sys.exit('중단: KB 조회가 계속 실패합니다(접속 차단 가능성)')
         for kw in KWS:
+            n += 1
             body = urllib.parse.urlencode({'한글시도명':'서울','한글시군구명':gu,'가맹점명':kw,'가맹점번호':'','사업자등록번호':''}).encode()
             for t in range(3):
                 try:
                     req = urllib.request.Request(API, data=body, headers={'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json, text/javascript, */*; q=0.01','X-Requested-With':'XMLHttpRequest','Referer':PAGE})
-                    j = json.loads(op.open(req, timeout=30).read().decode('utf-8'))
+                    j = json.loads(op.open(req, timeout=15).read().decode('utf-8'))
                     for x in j.get('resultList') or []:
                         no = str(int(x['가맹점번호'])).zfill(9)
                         rows.setdefault(no, [x['한글시군구명'], x['한글읍면동명'] or '', x['가맹점명'], no, x['가맹점업종명'] or ''])
                     break
                 except Exception as e:
-                    if t == 2: fails += 1; print('fail', gu, kw, e, file=sys.stderr)
+                    if t == 2: fails += 1; print('fail', gu, kw, repr(e), flush=True)
                     time.sleep(3)
             time.sleep(0.4)
     bars = sorted([r for r in rows.values() if '주점' in r[4] and r[0] in GUS], key=lambda r: (r[0], r[1], r[2]))
